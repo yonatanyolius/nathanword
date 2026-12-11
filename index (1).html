@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nathan Word — Ubah PDF ke Word di Browser</title>
+<meta name="description" content="Ubah PDF menjadi Word (.docx) gratis. Diproses di browser, file tidak diunggah.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230F172A'/%3E%3Cpath d='M18 48V16h8l14 21V16h7v32h-8L25 27v21z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#faf9f7;--card:#fff;--ink:#1d1d20;--mute:#55555e;--line:#e5e3df;--acc:#2563eb;--ok:#eef6e2;color-scheme:light}
+[data-theme=dark]{--bg:#141519;--card:#1e1f24;--ink:#f1efea;--mute:#b6b5bd;--line:#34353d;--ok:#262f1a;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line)}
+.w{max-width:760px;margin:auto;padding:0 20px}
+header .w{display:flex;justify-content:space-between;align-items:center;height:80px}
+button,.btn{font:600 15px inherit;font-family:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px 18px;cursor:pointer;text-decoration:none;display:inline-block}
+.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+h1{text-align:center;font-size:clamp(28px,5vw,38px);line-height:1.2;margin:48px 0 8px}
+.sub,footer{text-align:center;color:var(--mute)}
+.note{background:var(--ok);border-radius:12px;padding:14px 18px;margin:20px 0;font-size:14px}
+#drop{display:block;border:2px dashed var(--line);background:var(--card);border-radius:16px;padding:44px 20px;text-align:center;cursor:pointer}
+#drop.over,#drop:hover,#drop:focus-within{border-color:var(--acc)}
+#drop input{position:absolute;opacity:0;width:1px}
+.row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:16px 0}
+progress{width:100%;accent-color:var(--acc)}
+#status{text-align:center;color:var(--mute);min-height:26px;overflow-wrap:anywhere}
+ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;padding:0;list-style-position:inside}
+li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;font-weight:600}
+footer{font-size:13px;padding:30px 0}
+</style>
+</head>
+<body>
+<header><div class="w">
+<svg width="170" height="60" viewBox="0 0 440 156" role="img" aria-label="Nathan Word">
+<path d="M13 2H93L128 37V141Q128 154 115 154H13Q2 154 2 141V13Q2 2 13 2Z" fill="#0F172A" stroke="#94A3B8" stroke-width="3"/>
+<path d="M93 2V26Q93 37 104 37H128Z" fill="#2563eb"/>
+<path d="M34 116V46H50L81 90V46H96V116H80L49 72V116Z" fill="#fff"/>
+<text x="150" y="76" textLength="270" lengthAdjust="spacingAndGlyphs" font-family="Arial,sans-serif" font-size="64" font-weight="900" fill="currentColor">NATHAN</text>
+<rect x="150" y="98" width="140" height="42" rx="9" fill="#2563eb"/>
+<text x="220" y="128" text-anchor="middle" font-family="Arial,sans-serif" font-size="28" font-weight="bold" letter-spacing="3" fill="#fff">WORD</text>
+</svg>
+<button id="theme" aria-label="Ganti tema">◐</button>
+</div></header>
+<main class="w">
+<h1>PDF jadi Word, beres di browser.</h1>
+<p class="sub">Tanpa install, tanpa antre, tanpa ribet.</p>
+<div class="note"><b>File kamu tidak diunggah ke server.</b> Konversi berjalan di perangkatmu. Pemakaian pertama mengunduh mesin konversi, jadi butuh internet dan sedikit sabar. PDF hasil scan (gambar) tidak menjadi teks karena tidak ada OCR.</div>
+<label id="drop"><input type="file" id="file" accept=".pdf,application/pdf"><b id="name">Seret PDF ke sini atau klik untuk memilih</b></label>
+<div class="row">
+<button class="pri" id="go" disabled>Ubah ke Word</button>
+<a class="btn pri" id="dl" hidden>Unduh .docx</a>
+<button id="reset">Hapus Sesi</button>
+</div>
+<progress id="bar" hidden></progress>
+<p id="status" role="status"></p>
+<ol><li>Pilih file PDF</li><li>Klik Ubah ke Word</li><li>Unduh hasilnya</li></ol>
+</main>
+<footer>created by Yonatan Yolius · mesin: <a style="color:inherit" href="https://github.com/ArtifexSoftware/pdf2docx">pdf2docx</a> &amp; PyMuPDF</footer>
+<script id="worker" type="text/js-worker">
+const BASE="https://cdn.jsdelivr.net/pyodide/v0.29.4/full/";
+let ready;
+const say=t=>postMessage({status:t});
+async function setup(){
+  say("Mengunduh mesin konversi… (hanya lama di awal)");
+  importScripts(BASE+"pyodide.js");
+  const py=await loadPyodide({indexURL:BASE});
+  await py.loadPackage(["micropip","numpy","opencv-python","lxml","fonttools","typing-extensions"]);
+  say("Menyiapkan pdf2docx…");
+  const mp=py.pyimport("micropip");
+  await mp.install.callKwargs(["https://files.pythonhosted.org/packages/58/8c/d897dcd32a25b58186c968b15ce4324ca029e9d96460de12325314e390be/pymupdf-1.28.2-cp313-abi3-pyemscripten_2025_0_wasm32.whl","https://files.pythonhosted.org/packages/d0/00/1e03a4989fa5795da308cd774f05b704ace555a70f9bf9d3be057b680bcf/python_docx-1.2.0-py3-none-any.whl","https://files.pythonhosted.org/packages/71/4d/4041fddff079a2cd0c87612afe74a16d2cf032b2aa73ecddbc6bca2a04fe/pdf2docx-0.5.13-py3-none-any.whl"],{deps:false});
+  py.setStderr({batched:t=>{const m=t.match(/\((\d+)\/(\d+)\)/);if(m)say("Memproses halaman "+m[1]+" dari "+m[2]+"…")}});
+  py.runPython("import sys,logging\nlogging.basicConfig(level=logging.INFO,stream=sys.stderr,force=True)\nfrom pdf2docx import Converter");
+  return py;
+}
+onmessage=async e=>{
+  try{
+    if(!ready){ready=setup();ready.catch(()=>ready=null)}
+    const py=await ready;
+    if(e.data==="warm"){say("Mesin siap ✔");return}
+    py.FS.writeFile("in.pdf",new Uint8Array(e.data));
+    say("Mengubah ke Word…");
+    py.runPython("c=Converter('in.pdf')\ntry:\n    c.convert('out.docx')\nfinally:\n    c.close()");
+    const out=py.FS.readFile("out.docx");
+    py.FS.unlink("in.pdf");py.FS.unlink("out.docx");
+    postMessage({docx:out});
+  }catch(err){console.error(err);postMessage({error:String(err.message||err).trim().split("\n").pop()})}
+};
+</script>
+<script>
+const $=id=>document.getElementById(id);
+let file,worker,url;
+const setTheme=t=>{document.documentElement.dataset.theme=t;try{localStorage.setItem("nw-theme",t)}catch(e){}};
+let saved;try{saved=localStorage.getItem("nw-theme")}catch(e){}
+setTheme(saved||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"));
+$("theme").onclick=()=>setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark");
+let working=false;
+function busy(b){working=b;$("bar").hidden=!b;$("go").disabled=b||!file;$("file").disabled=b}
+function clearResult(){if(url)URL.revokeObjectURL(url);url=null;$("dl").hidden=true;$("status").textContent=""}
+function pick(f){
+  if(!f||$("file").disabled)return;
+  clearResult();
+  if(!/\.pdf$/i.test(f.name)){$("status").textContent="Pilih file berformat PDF.";return}
+  file=f;$("name").textContent=f.name;$("go").disabled=false;
+}
+$("file").onchange=e=>pick(e.target.files[0]);
+["dragover","dragleave","drop"].forEach(n=>$("drop").addEventListener(n,e=>{e.preventDefault();$("drop").classList.toggle("over",n==="dragover");if(n==="drop")pick(e.dataTransfer.files[0])}));
+function start(){
+  worker=new Worker(URL.createObjectURL(new Blob([$("worker").textContent],{type:"text/javascript"})));
+  worker.onmessage=({data:d})=>{
+    if(d.status){if($("dl").hidden)$("status").textContent=d.status;return}
+    busy(false);
+    if(d.error){$("status").textContent="Gagal: "+d.error;return}
+    url=URL.createObjectURL(new Blob([d.docx],{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}));
+    $("dl").href=url;$("dl").download=file.name.replace(/\.pdf$/i,"")+".docx";$("dl").hidden=false;
+    $("status").textContent="Selesai! Periksa lagi tata letaknya setelah diunduh.";
+  };
+}
+$("go").onclick=async()=>{clearResult();busy(true);if(!worker)start();$("status").textContent="Memproses…";const b=await file.arrayBuffer();worker.postMessage(b,[b])};
+$("reset").onclick=()=>{if(working){worker.terminate();worker=null}file=null;$("file").value="";$("name").textContent="Seret PDF ke sini atau klik untuk memilih";clearResult();busy(false);warm()};
+function warm(){if(navigator.connection&&navigator.connection.saveData)return;if(!worker){start();worker.postMessage("warm")}}
+warm();
+</script>
+</body>
+</html>
